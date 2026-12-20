@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de mercado PoE2</title>
+<meta name="claude:search" content="Ferramenta de consulta de preços do Path of Exile 2. Lista os itens e moedas mais promissores do mercado, com preço, variação de 7 dias, volume e uma previsão simples de subida. Dá para buscar um item pelo nome e filtrar por faixa de preço. Visual escuro, em tabela, no estilo de um painel de cotações.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: cabecalho fino, barra de busca e filtros, tabela de cotacoes ordenada por score. Tema escuro unico. */
+:root{
+  --bg:#12141a; --panel:#1a1d26; --line:#2a2f3c; --text:#e6e3da; --muted:#9aa0ae;
+  --gold:#d6a84a; --up:#4cc38a; --down:#e5675a; --warn:#e0b04a;
+  --display:"Cinzel",Georgia,serif; --body:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.45}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-family:var(--display);font-weight:600;font-size:26px;letter-spacing:.02em;margin:0;color:var(--gold);text-wrap:balance}
+.stamp{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.aviso{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--warn);padding:10px 14px;border-radius:6px;color:var(--muted);font-size:14px;margin-bottom:16px}
+.aviso b{color:var(--text)}
+.tools{display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:12px}
+@media (max-width:560px){.tools{grid-template-columns:1fr}}
+input[type=search],select{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:11px 12px;font:inherit}
+input[type=search]:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1b1608;font-weight:700}
+.count{color:var(--muted);font-size:14px;margin:0 0 8px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:#161922;position:sticky;top:0}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.nome{white-space:normal;min-width:190px;font-weight:600}
+.nome small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+.up{color:var(--up)} .down{color:var(--down)}
+.var{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pill{display:inline-block;border-radius:4px;padding:2px 8px;font-size:13px;font-weight:600}
+.s-alta,.s-rebote{background:rgba(76,195,138,.15);color:var(--up)}
+.s-lateral,.s-neutro{background:rgba(154,160,174,.15);color:var(--muted)}
+.s-caindo{background:rgba(229,103,90,.15);color:var(--down)}
+.s-esticado{background:rgba(224,176,74,.16);color:var(--warn)}
+.s-pouco{background:rgba(154,160,174,.1);color:var(--muted)}
+.faixa{font-size:13px;color:var(--muted)}
+.bar{display:inline-block;width:64px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-right:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold)}
+.mais{display:block;margin:14px auto 0;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 22px;border-radius:6px;font:inherit;cursor:pointer}
+.vazio{padding:28px;text-align:center;color:var(--muted);white-space:normal}
+footer{margin-top:24px;color:var(--muted);font-size:13px}
+@media (prefers-reduced-motion:no-preference){.chip,.mais{transition:background .15s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Radar de mercado PoE2</h1>
+    <div class="stamp" id="stamp">Carregando dados…</div>
+  </header>
+
+  <div class="aviso"><b>Previsão é estimativa, não garantia.</b> Ela vem da tendência dos últimos 7 dias e do volume negociado, com dados do poe.ninja. Confira o preço no trade antes de comprar. Itens que subiram mais de 100% na semana ficam como "esticado": o risco é comprar no topo. Itens com volume baixo aparecem só em "Todos".</div>
+
+  <div class="tools">
+    <input type="search" id="busca" placeholder="Buscar item pelo nome (ex.: Chaos, Omen, Catalyst)" autocomplete="off" aria-label="Buscar item pelo nome">
+    <select id="faixa" aria-label="Faixa de preço">
+      <option value="0">Qualquer preço</option>
+      <option value="5ex">Até 5 ex</option>
+      <option value="10ex">Até 10 ex</option>
+      <option value="100ex">Até 100 ex</option>
+      <option value="1div">Até 1 div</option>
+      <option value="10div">Até 10 div</option>
+    </select>
+  </div>
+
+  <div class="chips" id="chips" role="group" aria-label="Filtrar por previsão"></div>
+
+  <p class="count" id="count"></p>
+  <div class="tablewrap">
+    <table id="tabela">
+      <thead><tr>
+        <th>Item</th><th class="num">Preço</th><th class="num">Últimos 7 dias</th><th class="num">Volume (div)</th><th>Previsão</th><th>Nota</th>
+      </tr></thead>
+      <tbody id="corpo"></tbody>
+    </table>
+  </div>
+  <button class="mais" id="mais" hidden>Mostrar mais</button>
+
+  <footer>
+    Nota de 0 a 100 mistura tendência e volume: quanto maior, mais promissor. Volume é o valor negociado em Divine. Itens com volume abaixo de 50 div ficam como "pouco negociado", sem previsão confiável. Altas acima de 100% em 7 dias viram "esticado" e perdem nota.
+  </footer>
+</div>
+
+<script>
+const ROTULO = {
+  alta:["Tende a subir","Subiu nos últimos dias e ainda sobe"],
+  rebote:["Rebote provável","Caiu forte e parou de cair"],
+  lateral:["Estável","Quase não varia, bom para giro rápido"],
+  neutro:["Sem direção clara","Variação pequena ou irregular"],
+  caindo:["Ainda caindo","Caiu forte e continua caindo"],
+  esticado:["Esticado, risco de cair","Subiu mais de 100% em 7 dias"],
+  pouco:["Pouco negociado","Volume baixo demais para confiar"]
+};
+const CHIPS = [["promissores","Mais promissores"],["alta","Tende a subir"],["rebote","Rebote provável"],["lateral","Estáveis"],["todos","Todos"]];
+let DATA = [], META = {}, filtro = "promissores", limite = 40, atuais = [];
+
+const $ = id => document.getElementById(id);
+function precoTxt(div){
+  const ex = META.ex_por_div || 0, ch = META.chaos_por_div || 0;
+  if (div >= 1) return div.toFixed(2) + " div";
+  if (ex && div*ex >= 1) return (div*ex).toFixed(div*ex >= 10 ? 0 : 1) + " ex";
+  if (ch && div*ch >= 0.1) return (div*ch).toFixed(2) + " chaos";
+  return div.toFixed(4) + " div";
+}
+function faixaDe(div){
+  const ex = div*(META.ex_por_div||0);
+  if (!META.ex_por_div) return div <= 1 ? "médio" : "alto";
+  return ex <= 5 ? "barato" : div <= 1 ? "médio" : "alto";
+}
+function spark(s){
+  if (!s || s.length < 2) return "";
+  const w=64,h=22,mn=Math.min(...s),mx=Math.max(...s),r=(mx-mn)||1;
+  const pts = s.map((v,i)=>[(i/(s.length-1))*w, h-2-((v-mn)/r)*(h-4)]);
+  const cor = s[s.length-1] >= s[0] ? "var(--up)" : "var(--down)";
+  const d = pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  const e = pts[pts.length-1];
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${cor}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="2.2" fill="${cor}"/></svg>`;
+}
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+function filtrar(){
+  const q = $("busca").value.trim().toLowerCase();
+  const fv = $("faixa").value, nfv = parseFloat(fv) || 0;
+  const teto = !nfv ? 0 : fv.endsWith("ex") ? nfv / (META.ex_por_div || 1) : nfv;
+  let l = DATA.filter(i => (!q || i.n.toLowerCase().includes(q)) && (!teto || i.p <= teto));
+  if (filtro === "promissores") l = l.filter(i => i.sig==="alta" || i.sig==="rebote" || (i.sig==="lateral" && i.sc>=45));
+  else if (filtro !== "todos") l = l.filter(i => i.sig === filtro);
+  return l;
+}
+function desenhar(){
+  atuais = filtrar();
+  const vis = atuais.slice(0, limite);
+  $("count").textContent = atuais.length + (atuais.length===1 ? " item" : " itens") + (filtro==="promissores" && !$("busca").value ? ", do mais promissor ao menos" : "");
+  $("corpo").innerHTML = vis.length ? vis.map(i => {
+    const r = ROTULO[i.sig];
+    const v = i.v;
+    const vtxt = v==null ? "–" : (v>0?"+":"") + v.toFixed(0) + "%";
+    const vcls = v==null ? "" : v>=0 ? "up" : "down";
+    return `<tr>
+      <td class="nome">${esc(i.n)}<small>${esc(i.c)}</small></td>
+      <td class="num">${precoTxt(i.p)}<div class="faixa">${faixaDe(i.p)}</div></td>
+      <td class="num"><div class="var">${spark(i.s)}<span class="${vcls}">${vtxt}</span></div></td>
+      <td class="num">${i.vol.toLocaleString("pt-BR")}</td>
+      <td><span class="pill s-${i.sig}" title="${esc(r[1])}">${r[0]}</span><div class="faixa">${i.sig==="pouco"?"":"confiança "+i.cf}</div></td>
+      <td><span class="bar"><i style="width:${i.sc}%"></i></span>${i.sc}</td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="6" class="vazio">Nenhum item com esses filtros. Tente outro nome ou "Todos".</td></tr>`;
+  $("mais").hidden = atuais.length <= limite;
+}
+function montarChips(){
+  $("chips").innerHTML = CHIPS.map(([k,t]) => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k===filtro}">${t}</button>`).join("");
+  $("chips").onclick = e => {
+    const b = e.target.closest(".chip"); if(!b) return;
+    filtro = b.dataset.k; limite = 40;
+    $("chips").querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.k === filtro)));
+    desenhar();
+  };
+}
+async function iniciar(){
+  try{
+    const [d,m] = await Promise.all([fetch("data.json").then(r=>r.json()), fetch("meta.json").then(r=>r.json())]);
+    DATA = d; META = m;
+    const dt = new Date(m.gerado);
+    $("stamp").textContent = m.liga + " · dados de " + dt.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) + (m.ex_por_div ? " · 1 div = " + Math.round(m.ex_por_div) + " ex" : "");
+  }catch(e){
+    $("stamp").textContent = "Não foi possível carregar os dados.";
+  }
+  montarChips(); desenhar();
+}
+$("busca").addEventListener("input", () => { limite = 40; desenhar(); });
+$("faixa").addEventListener("change", () => { limite = 40; desenhar(); });
+$("mais").addEventListener("click", () => { limite += 40; desenhar(); });
+addEventListener("claude:export", e => e.detail.setRows("#corpo", atuais.map(i => ({
+  "Item": i.n, "Categoria": i.c, "Preço": precoTxt(i.p), "7 dias (%)": i.v, "Volume": i.vol, "Previsão": ROTULO[i.sig][0], "Nota": i.sc
+}))));
+iniciar();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
